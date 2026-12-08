@@ -1,0 +1,17 @@
+  <div id="cust" hidden>
+    <div class="cbox" role="dialog" aria-modal="true" aria-label="Guarda-roupa">
+      <header>
+        <h2>GUARDA-ROUPA</h2>
+        <div class="cact"><span class="coins" id="c-coins">0 LC</span><button class="btn sec" id="c-rand">Sortear</button><button class="btn sec" id="c-reset">Original</button><button class="btn" id="c-ok">Pronto</button></div>
+      </header>
+      <div class="cbody">
+        <aside class="cprev">
+          <canvas id="c-cv" width="224" height="224" aria-label="Prévia do boneco"></canvas>
+          <div class="cdirs"><button data-d="l" aria-label="Esquerda">◀</button><button data-d="d" aria-label="Frente">▼</button><button data-d="u" aria-label="Costas">▲</button><button data-d="r" aria-label="Direita">▶</button><button id="c-spin">Girar</button><button id="c-walk" class="on">Andando</button></div>
+          <label class="h" for="c-nome">Nome</label>
+          <input id="c-nome" class="nome" maxlength="14" placeholder="Seu nome" autocomplete="off">
+        </aside>
+        <section class="cmain"><nav id="c-tabs"></nav><div id="c-pane"></div></section>
+      </div>
+    </div>
+  </div>

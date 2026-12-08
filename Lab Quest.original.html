@@ -1,0 +1,647 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Lab Quest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: um jogo de tela cheia (mapa com câmera) e HUD em HTML por cima. Visual único escuro, de propósito: o mapa é pixel art. */
+:root {
+  --bg: #0e1117; --panel: #161b25; --panel2: #1d2430; --line: #2b3445; --fg: #e9edf4; --muted: #93a0b5;
+  --accent: #ffb020; --ok: #4fd18b; --err: #ff6b5b; --info: #5bb8ff; --violet: #b18cff;
+  --pixel: "Silkscreen", ui-monospace, "Courier New", monospace; --ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--ui); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+#app { position: fixed; inset: 0; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+#game { position: absolute; inset: 0; }
+#game canvas { display: block; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hud { position: absolute; pointer-events: none; z-index: 5; }
+.hud > * { pointer-events: auto; }
+.chip { background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; backdrop-filter: blur(4px); }
+#top { top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; right: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.pix { font-family: var(--pixel); letter-spacing: .04em; }
+#coins { color: var(--accent); font-weight: 600; }
+#nivel small, #hora small { color: var(--muted); }
+#modo { color: var(--info); border-color: color-mix(in srgb, var(--info) 45%, var(--line)); }
+#boss { flex: 1 1 220px; min-width: 180px; max-width: 360px; }
+#boss .bar, .meter { height: 8px; border-radius: 4px; background: #0b0e14; overflow: hidden; border: 1px solid var(--line); }
+#boss .bar i, .meter i { display: block; height: 100%; background: var(--err); transition: width .4s; }
+.meter i { background: var(--ok); }
+#boss b { font-size: 11px; font-weight: 600; }
+#side { top: calc(env(safe-area-inset-top, 0px) + 64px); right: 8px; width: 170px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+#mini { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); background: #0b0e14; image-rendering: pixelated; }
+#pres { font-size: 11px; line-height: 1.5; }
+#pres h4, .h { margin: 0 0 4px; font-family: var(--pixel); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-weight: 400; }
+#pres li { list-style: none; display: flex; gap: 6px; align-items: baseline; }
+#pres ul { margin: 0; padding: 0; }
+#pres .dot { width: 8px; height: 8px; border-radius: 2px; flex: none; transform: translateY(0); }
+#pres span.at { color: var(--muted); }
+#feed { left: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); width: min(300px, 62vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+#feed div { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel) 85%, transparent); border-left: 3px solid var(--line); animation: sobe .25s ease-out; }
+#feed .ok { border-left-color: var(--ok); } #feed .coin { border-left-color: var(--accent); } #feed .err { border-left-color: var(--err); } #feed .xp { border-left-color: var(--violet); }
+@keyframes sobe { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#bar { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; padding: 0 8px; }
+.tb { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 44px; min-width: 44px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.tb:hover { border-color: var(--accent); }
+.tb kbd { font-family: var(--pixel); font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; }
+#acao { position: absolute; z-index: 6; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 74px); background: var(--accent); color: #1b1305; border: 0; border-radius: 10px; padding: 12px 16px; min-height: 48px; font-weight: 600; font-size: 14px; box-shadow: 0 6px 18px #0008; max-width: 70vw; }
+#acao[hidden] { display: none; }
+#joy { position: absolute; z-index: 6; left: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); width: 120px; height: 120px; border-radius: 50%; background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line); display: none; touch-action: none; }
+#joy i { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); opacity: .85; }
+body.touch #joy { display: block; }
+body.touch #feed { bottom: calc(env(safe-area-inset-bottom, 0px) + 232px); }
+#modal { position: absolute; inset: 0; z-index: 20; background: #05070bcc; display: flex; align-items: center; justify-content: center; padding: 12px; }
+#modal[hidden] { display: none; }
+#cx { width: min(560px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 60px #000a; }
+#cx header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+#cx header h2 { margin: 0; font-family: var(--pixel); font-size: 14px; letter-spacing: .06em; font-weight: 700; color: var(--accent); }
+#cx .corpo { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+#cx p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+#cx p b, #cx .corpo b { color: var(--fg); font-weight: 600; }
+.row { display: flex; align-items: center; gap: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.row > .tx { flex: 1; min-width: 0; font-size: 13px; }
+.row .tx small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.btn { background: var(--accent); color: #1b1305; border: 0; border-radius: 8px; padding: 8px 12px; min-height: 40px; font-weight: 600; font-size: 13px; }
+.btn.sec { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.btn[disabled] { opacity: .4; cursor: not-allowed; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.slot { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; min-height: 76px; padding: 8px; font-size: 11px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; position: relative; }
+.slot.vazio { opacity: .35; border-style: dashed; }
+.slot .n { position: absolute; right: 6px; top: 4px; font-family: var(--pixel); font-size: 11px; color: var(--accent); }
+.sw { width: 18px; height: 18px; border-radius: 4px; display: inline-block; border: 1px solid #0006; flex: none; }
+.raro-c { border-color: #5a6579; } .raro-i { border-color: var(--info); } .raro-e { border-color: var(--violet); } .raro-l { border-color: var(--accent); }
+.tag { font-family: var(--pixel); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--muted); }
+.tag.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+.tag.am { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.tag.vi { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 50%, var(--line)); }
+.sk { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.sk .meter { grid-column: 1 / -1; }
+.ledger { font-size: 12px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; }
+.ledger .g { color: var(--ok); text-align: right; font-variant-numeric: tabular-nums; } .ledger .s { color: var(--err); text-align: right; font-variant-numeric: tabular-nums; }
+#start { position: absolute; inset: 0; z-index: 30; background: radial-gradient(circle at 50% 30%, #1b2333, #0b0e14 70%); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#start[hidden] { display: none; }
+#start .box { width: min(520px, 100%); display: flex; flex-direction: column; gap: 14px; }
+#start h1 { margin: 0; font-family: var(--pixel); font-size: clamp(30px, 8vw, 52px); line-height: 1; color: var(--accent); letter-spacing: .04em; text-shadow: 0 3px 0 #6b3d00; }
+#start p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+#start ul { margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--fg); list-style: none; }
+#start li b { font-family: var(--pixel); font-size: 11px; color: var(--accent); margin-right: 6px; }
+.nome { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 10px; font: inherit; width: 100%; box-sizing: border-box; min-height: 44px; }
+.toast { position: absolute; z-index: 25; left: 50%; top: 20%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; font-size: 13px; pointer-events: none; text-align: center; max-width: 80vw; }
+@media (max-width: 720px) {
+  #side { width: 128px; top: calc(env(safe-area-inset-top, 0px) + 100px); }
+  #pres { display: none; }
+  .tb span.l { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #feed div { animation: none; } }
+</style>
+
+<div id="app">
+  <div id="game"></div>
+
+  <div id="top" class="hud">
+    <div class="chip pix" id="coins">0 LC</div>
+    <div class="chip" id="nivel"></div>
+    <div class="chip" id="hora"></div>
+    <div class="chip" id="boss"><b>Refugão do mês</b> <small id="bosshp"></small><div class="bar"><i id="bossbar" style="width:100%"></i></div></div>
+    <div class="chip" id="modo">Protótipo · dados simulados</div>
+  </div>
+
+  <div id="side" class="hud">
+    <canvas id="mini" width="192" height="128" aria-label="Mini mapa do lab"></canvas>
+    <div class="chip" id="pres"></div>
+  </div>
+
+  <div id="feed" class="hud" aria-live="polite"></div>
+
+  <div id="bar" class="hud">
+    <button class="tb" data-p="inv"><kbd>I</kbd><span class="l">Carrinho</span></button>
+    <button class="tb" data-p="mis"><kbd>M</kbd><span class="l">Missões</span></button>
+    <button class="tb" data-p="skl"><kbd>K</kbd><span class="l">Skills</span></button>
+    <button class="tb" data-p="led"><kbd>L</kbd><span class="l">Extrato</span></button>
+    <button class="tb" data-p="con"><kbd>C</kbd><span class="l">Conquistas</span></button>
+    <button class="tb" data-p="aju"><kbd>H</kbd><span class="l">Ajuda</span></button>
+  </div>
+
+  <button id="acao" hidden></button>
+  <div id="joy" aria-label="Direcional"><i></i></div>
+
+  <div id="modal" hidden><div id="cx" role="dialog" aria-modal="true"><header><h2 id="cxt"></h2><button class="btn sec" id="cxf" aria-label="Fechar">Fechar</button></header><div class="corpo" id="cxc"></div></div></div>
+
+  <div id="start">
+    <div class="box">
+      <h1>LAB QUEST</h1>
+      <p>O laboratório de impressão 3D como um mundo para explorar. Ande pelo mapa, leve itens no carrinho, fatie, imprima, monte e entregue. Tudo aqui é simulado: nenhum dado do sistema é lido ou alterado.</p>
+      <label class="h" for="nome">Nome do personagem</label>
+      <input id="nome" class="nome" maxlength="14" placeholder="Seu nome" autocomplete="off">
+      <ul>
+        <li><b>ANDAR</b>WASD, setas, clique no chão ou toque na tela</li>
+        <li><b>AGIR</b>E ou o botão Interagir quando estiver perto de algo</li>
+        <li><b>MENUS</b>I carrinho, M missões, K skills, L extrato, C conquistas</li>
+      </ul>
+      <button class="btn" id="go" style="min-height:48px;font-size:15px">Entrar no lab</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+<script>
+(() => {
+"use strict";
+/* ======================================================================= dados do jogo */
+const TS = 32, W = 96, H = 64;
+const CHAVE = "labquest_v1";
+const ITENS = {
+  rolo_pla: { n: "Rolo PLA Vermelho", r: "c", cor: "#e0483c", d: "Material de impressão." },
+  rolo_tpu: { n: "Rolo TPU Preto", r: "i", cor: "#3a3f4b", d: "Material flexível." },
+  parafuso: { n: "Parafuso M3", r: "c", cor: "#aab3c2", d: "Componente de montagem." },
+  led: { n: "LED Âmbar", r: "i", cor: "#ffb020", d: "Componente elétrico." },
+  ima: { n: "Imã de neodímio", r: "i", cor: "#7d8bb0", d: "Componente de fixação." },
+  kit: { n: "Kit de limpeza", r: "i", cor: "#5bb8ff", d: "Corta pela metade o esforço para limpar uma falha." },
+  rec_capa: { n: "Receita: Capa de Lanterna", r: "i", cor: "#5bb8ff", d: "Fatiamento pronto, 2 capas por impressão.", rec: "capa" },
+  rec_base: { n: "Receita: Base de Suporte", r: "i", cor: "#5bb8ff", d: "Fatiamento pronto.", rec: "base" },
+  rec_clip: { n: "Receita: Clip de Suporte", r: "i", cor: "#5bb8ff", d: "Fatiamento pronto, 2 clips por impressão.", rec: "clip" },
+  rec_puxador: { n: "Receita: Puxador de Vidro", r: "i", cor: "#5bb8ff", d: "Fatiamento pronto em TPU.", rec: "puxador" },
+  peca_capa: { n: "Capa impressa", r: "c", cor: "#e0483c", d: "Peça saída da impressora." },
+  peca_base: { n: "Base impressa", r: "c", cor: "#e0483c", d: "Peça saída da impressora." },
+  peca_clip: { n: "Clip impresso", r: "c", cor: "#e0483c", d: "Peça saída da impressora." },
+  peca_puxador: { n: "Puxador impresso", r: "c", cor: "#3a3f4b", d: "Peça saída da impressora." },
+  sku_lanterna: { n: "128251 · Lanterna Vigia TS", r: "e", cor: "#ff8a5b", d: "SKU montado, pronto para entregar." },
+  sku_suporte: { n: "151630 · Suporte de Celular", r: "e", cor: "#6bd1ff", d: "SKU montado, pronto para entregar." },
+  sku_puxador: { n: "119469 · Puxador de Vidro", r: "e", cor: "#8f98a8", d: "SKU montado, pronto para entregar." },
+};
+// fatiamento: o que cada receita gera, quanto tempo leva, qual material pede
+const FATIAS = {
+  capa: { n: "Capa de Lanterna", item: "rec_capa", peca: "peca_capa", q: 2, t: 26, mat: "rolo_pla", g: 52, min: 1 },
+  base: { n: "Base de Suporte", item: "rec_base", peca: "peca_base", q: 1, t: 20, mat: "rolo_pla", g: 38, min: 1, trava: "suporte" },
+  clip: { n: "Clip de Suporte", item: "rec_clip", peca: "peca_clip", q: 2, t: 12, mat: "rolo_pla", g: 9, min: 1, trava: "suporte" },
+  puxador: { n: "Puxador de Vidro", item: "rec_puxador", peca: "peca_puxador", q: 1, t: 30, mat: "rolo_tpu", g: 27, min: 2 },
+};
+const SKUS = {
+  lanterna: { n: "Lanterna Vigia TS", cod: "128251", out: "sku_lanterna", req: { peca_capa: 2, led: 1, parafuso: 2 }, v: 60, dif: 2, xp: 42 },
+  suporte: { n: "Suporte de Celular", cod: "151630", out: "sku_suporte", req: { peca_base: 1, peca_clip: 2, ima: 1 }, v: 45, dif: 1, xp: 30, trava: "suporte" },
+  puxador: { n: "Puxador de Vidro", cod: "119469", out: "sku_puxador", req: { peca_puxador: 1, parafuso: 2 }, v: 38, dif: 1, xp: 26 },
+};
+const SKILLS = {
+  imp: { n: "Impressão", d: "Menos falhas ao imprimir." },
+  fat: { n: "Fatiamento", d: "Mostra peso e tempo estimados." },
+  mon: { n: "Montagem", d: "Monta mais rápido." },
+  man: { n: "Manutenção", d: "Limpa falhas com menos esforço." },
+  log: { n: "Logística", d: "Carrinho com mais espaço." },
+};
+const MODELOS = ["S7", "S7", "S7", "S8", "S8", "Factor 4", "Bambu H2D", "S5", "S7", "S8", "S7"];
+const MISSOES_BASE = [
+  { sku: "lanterna", q: 2, nome: "Pedido da linha de ônibus", prazo: 18 },
+  { sku: "puxador", q: 3, nome: "Reposição de oficina", prazo: 30 },
+  { sku: "suporte", q: 2, nome: "Kit para o escritório", prazo: 24, trava: "suporte" },
+  { sku: "lanterna", q: 1, nome: "Peça de teste do cliente", prazo: 12 },
+];
+const LOJA = [
+  { id: "cor_laranja", n: "Jaleco laranja", p: 50, t: "cor", v: "#ff8a3d" }, { id: "cor_verde", n: "Jaleco verde", p: 50, t: "cor", v: "#3fb37f" },
+  { id: "cor_roxo", n: "Jaleco roxo", p: 80, t: "cor", v: "#8b6bff" }, { id: "bone", n: "Boné do Lab", p: 120, t: "acc" },
+  { id: "oculos", n: "Óculos de proteção", p: 90, t: "acc" }, { id: "cracha", n: "Crachá dourado", p: 200, t: "acc" },
+  { id: "jarvis_ambar", n: "Jarvis âmbar", p: 100, t: "pet", v: 0xffb020 }, { id: "jarvis_rosa", n: "Jarvis rosa", p: 100, t: "pet", v: 0xff7bb5 },
+  { id: "planta", n: "Planta para o pátio", p: 60, t: "dec" }, { id: "poster", n: "Pôster do Lab", p: 80, t: "dec" }, { id: "luzes", n: "Luzes do pátio", p: 110, t: "dec" },
+];
+const CONQ = {
+  print: ["Primeira impressão", "Termine uma impressão."], fat: ["Fatiador", "Fatie sua primeira receita."], mont: ["Mão na massa", "Monte seu primeiro SKU."],
+  ent: ["Primeira entrega", "Entregue um SKU ao MEGA."], limpa: ["Sem refugo", "Entregue 3 SKUs seguidos sem falha."], spag: ["Caçador de spaghetti", "Limpe uma falha de impressão."],
+  cafe: ["Pausa merecida", "Faça uma pausa no café."], obg: ["Gentileza", "Agradeça um colega."], ouro: ["Maestria de ouro", "Chegue ao ouro em uma receita."], proto: ["Pesquisador", "Desbloqueie uma receita no protótipo."],
+};
+const BOTS = [
+  { n: "Marina", papel: "Montagem", cor: "#3fb37f", rota: ["bancada", "almox", "mega", "cafe"] },
+  { n: "Caio", papel: "Operação", cor: "#5bb8ff", rota: ["forjas", "forjas", "enferm", "almox"] },
+  { n: "Duda", papel: "Engenharia", cor: "#b18cff", rota: ["fatia", "proto", "bancada", "cafe"] },
+  { n: "Léo", papel: "Almoxarifado", cor: "#ffb020", rota: ["almox", "mega", "loja", "almox"] },
+  { n: "Bia", papel: "Fatiamento", cor: "#ff7bb5", rota: ["fatia", "fatia", "forjas", "obg"] },
+];
+
+/* ======================================================================= estado e salvamento */
+const ESTADO0 = () => ({
+  nome: "Você", coins: 0, ledger: [], inv: [{ id: "rolo_pla", n: 2 }, { id: "parafuso", n: 4 }], xp: { imp: 0, fat: 0, mon: 0, man: 0, log: 0 },
+  maest: {}, unl: {}, conq: {}, boss: 1000, cor: "#4a90ff", acc: [], pet: 0x5bf0ff, dec: [], tem: ["cor_azul"], serie: 0, cleanRun: 0,
+  entregas: 0, falhas: 0, obg: 0, obgHoje: 3, dia: new Date().toDateString(), missoes: null, stock: { rolo_pla: 6, rolo_tpu: 3, parafuso: 12, led: 5, ima: 4 }, mute: false,
+});
+let S = ESTADO0();
+function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(S)); } catch (e) { /* sem armazenamento: vale só nesta visita */ } }
+function carregar() { try { const j = JSON.parse(localStorage.getItem(CHAVE) || "null"); if (j && typeof j === "object") S = Object.assign(ESTADO0(), j); } catch (e) { /* ignora */ } if (S.dia !== new Date().toDateString()) { S.dia = new Date().toDateString(); S.obgHoje = 3; } }
+let salvarT = 0; const salvarLogo = () => { clearTimeout(salvarT); salvarT = setTimeout(salvar, 400); };
+
+/* ======================================================================= utilidades */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const xpPara = (l) => Math.round(45 * Math.pow(l, 1.55));
+function nivelDe(k) { let xp = S.xp[k], l = 1; while (l < 20 && xp >= xpPara(l)) { xp -= xpPara(l); l++; } return { l, atual: xp, falta: l >= 20 ? 0 : xpPara(l) }; }
+const nv = (k) => nivelDe(k).l;
+const nivelGeral = () => Math.max(1, Math.floor(Object.keys(SKILLS).reduce((s, k) => s + nv(k), 0) / 2.5));
+const espacos = () => 8 + Math.min(6, Math.floor(nv("log") / 2));
+const tem = (id) => S.inv.reduce((s, x) => (x.id === id ? s + x.n : s), 0);
+function dar(id, n = 1) { const s = S.inv.find((x) => x.id === id); if (s) { s.n += n; return true; } if (S.inv.length >= espacos()) return false; S.inv.push({ id, n }); return true; }
+function tirar(id, n = 1) { const s = S.inv.find((x) => x.id === id); if (!s || s.n < n) return false; s.n -= n; if (s.n <= 0) S.inv = S.inv.filter((x) => x !== s); return true; }
+function feed(txt, tipo = "") { const f = $("#feed"), d = document.createElement("div"); d.className = tipo; d.textContent = txt; f.appendChild(d); while (f.children.length > 5) f.firstChild.remove(); setTimeout(() => d.remove(), 6000); }
+function toast(txt, ms = 1800) { const t = document.createElement("div"); t.className = "toast"; t.textContent = txt; $("#app").appendChild(t); setTimeout(() => t.remove(), ms); }
+function ganhar(v, motivo) { S.coins += v; S.ledger.unshift({ t: Date.now(), v, m: motivo, id: "ev" + (S.ledger.length + 1) }); S.ledger.length = Math.min(S.ledger.length, 80); feed(`+${v} LC · ${motivo}`, "coin"); hud(); salvarLogo(); }
+function gastar(v, motivo) { if (S.coins < v) return false; S.coins -= v; S.ledger.unshift({ t: Date.now(), v: -v, m: motivo, id: "ev" + (S.ledger.length + 1) }); hud(); salvarLogo(); return true; }
+function ganharXp(k, n, motivo) {
+  const antes = nv(k), bonus = cafeBonus() ? 1.1 : 1; S.xp[k] += Math.round(n * bonus); const dep = nv(k);
+  feed(`+${Math.round(n * bonus)} XP ${SKILLS[k].n}${motivo ? " · " + motivo : ""}`, "xp");
+  if (dep > antes) { feed(`${SKILLS[k].n} subiu para o nível ${dep}`, "ok"); toast(`${SKILLS[k].n} nível ${dep}`); }
+  hud(); salvarLogo();
+}
+let cafeAte = 0; const cafeBonus = () => Date.now() < cafeAte;
+function conquista(id) { if (S.conq[id]) return; S.conq[id] = Date.now(); feed(`Conquista: ${CONQ[id][0]}`, "ok"); toast(`Conquista: ${CONQ[id][0]}`, 2200); salvarLogo(); }
+function maestriaDe(sku) { const m = S.maest[sku] || { n: 0, l: 0 }; const tier = m.n >= 25 && m.l / Math.max(1, m.n) >= 0.8 ? "ouro" : m.n >= 10 ? "prata" : m.n >= 3 ? "bronze" : "novato"; return { ...m, tier }; }
+function missoes() {
+  if (!S.missoes) { S.missoes = MISSOES_BASE.map((m, i) => ({ ...m, id: "m" + i, feito: 0, ok: false })); }
+  return S.missoes.filter((m) => !m.trava || S.unl[m.trava]);
+}
+
+/* ======================================================================= mapa */
+const T = { GRAMA: 4, PISO: 0, PISO2: 2, MURO: 1, PORTA: 5, PATIO: 6 };
+const grade = new Uint8Array(W * H).fill(T.GRAMA);
+const livre = new Uint8Array(W * H);
+const ST = []; // estações
+const IMPRESSORAS = [];
+const gi = (x, y) => y * W + x;
+function retang(x0, y0, x1, y1, t) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) grade[gi(x, y)] = t; }
+function construir() {
+  retang(3, 3, 92, 60, T.MURO); retang(4, 4, 91, 59, T.PISO);
+  retang(4, 47, 91, 59, T.PATIO);
+  for (let y = 4; y <= 59; y++) for (let x = 4; x <= 91; x++) if ((x + y) % 2 === 0 && grade[gi(x, y)] === T.PISO) grade[gi(x, y)] = T.PISO2;
+  retang(4, 28, 91, 28, T.MURO); retang(4, 46, 91, 46, T.MURO);
+  for (const x of [46, 70]) retang(x, 4, x, 27, T.MURO);
+  for (const x of [24, 47, 62, 77]) retang(x, 29, x, 45, T.MURO);
+  const portas = [[20, 28, 23, 28], [34, 28, 37, 28], [52, 28, 55, 28], [66, 28, 69, 28], [82, 28, 85, 28], [10, 46, 13, 46], [33, 46, 36, 46], [53, 46, 56, 46], [68, 46, 71, 46], [82, 46, 85, 46],
+    [46, 14, 46, 17], [70, 14, 70, 17], [24, 36, 24, 39], [47, 36, 47, 39], [62, 36, 62, 39], [77, 36, 77, 39], [44, 60, 47, 60]];
+  for (const p of portas) retang(p[0], p[1], p[2], p[3], T.PORTA);
+  for (let i = 0; i < W * H; i++) livre[i] = grade[i] === T.MURO ? 0 : 1;
+}
+function estacao(o) { // x,y,w,h em tiles; bloqueia o chão
+  const e = Object.assign({ w: 3, h: 2, range: 2.8 }, o); ST.push(e);
+  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) livre[gi(x, y)] = 0;
+  e.cx = (e.x + e.w / 2) * TS; e.cy = (e.y + e.h / 2) * TS; return e;
+}
+function colocarEstacoes() {
+  const A = [[8, 8], [14, 8], [20, 8], [26, 8], [32, 8], [38, 8]], B = [[8, 19], [15, 19], [22, 19], [29, 19], [36, 19]];
+  [...A, ...B].forEach((p, i) => { const e = estacao({ id: "imp" + i, tipo: "imp", x: p[0], y: p[1], nome: "Impressora M" + String(i + 1).padStart(2, "0"), modelo: MODELOS[i], range: 3 }); IMPRESSORAS.push(e); });
+  estacao({ id: "almox", tipo: "almox", x: 52, y: 6, w: 8, h: 2, nome: "Prateleiras do Almoxarifado", key: "almox" });
+  estacao({ id: "ze", tipo: "almox", x: 59, y: 20, w: 2, h: 2, nome: "Zé do Almox", npc: true, key: "almox_npc" });
+  estacao({ id: "quadro", tipo: "quadro", x: 76, y: 6, w: 6, h: 2, nome: "Quadro de Missões", key: "quadro" });
+  estacao({ id: "oraculo", tipo: "oraculo", x: 85, y: 10, w: 2, h: 2, nome: "Oráculo do Escalonador" });
+  estacao({ id: "fatia", tipo: "fatia", x: 8, y: 32, w: 5, h: 2, nome: "Escrivaninha de Fatiamento", key: "fatia" });
+  estacao({ id: "bancada", tipo: "bancada", x: 30, y: 33, w: 7, h: 2, nome: "Bancada de Montagem", key: "bancada" });
+  estacao({ id: "enferm", tipo: "enferm", x: 51, y: 32, w: 5, h: 2, nome: "Enfermaria das Máquinas", key: "enferm" });
+  estacao({ id: "proto", tipo: "proto", x: 66, y: 32, w: 5, h: 3, nome: "Laboratório de Protótipos", key: "proto" });
+  estacao({ id: "mega", tipo: "mega", x: 81, y: 32, w: 6, h: 2, nome: "Portal MEGA (entrega)", key: "mega" });
+  estacao({ id: "cafe", tipo: "cafe", x: 10, y: 50, w: 7, h: 2, nome: "Café da equipe", key: "cafe" });
+  estacao({ id: "loja", tipo: "loja", x: 36, y: 50, w: 7, h: 2, nome: "Lojinha do Lab", key: "loja" });
+  estacao({ id: "obg", tipo: "obg", x: 58, y: 50, w: 6, h: 2, nome: "Mural de Agradecimentos", key: "obg" });
+  estacao({ id: "refugo", tipo: "refugo", x: 80, y: 50, w: 3, h: 2, nome: "Caixa de Reciclagem" });
+}
+const DEC_POS = { planta: [[6, 55], [88, 55], [48, 49]], poster: [[26, 49]], luzes: [[20, 58], [44, 58], [68, 58]] };
+
+/* ======================================================================= caminhos (BFS em grade) */
+function caminho(sx, sy, tx, ty) {
+  const alvo = gi(tx, ty);
+  if (sx === tx && sy === ty) return [];
+  let t = [tx, ty];
+  if (!livre[alvo]) { // alvo bloqueado: vai ao vizinho livre mais próximo
+    let melhor = null, d0 = 1e9;
+    for (let r = 1; r < 6 && !melhor; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = tx + dx, y = ty + dy; if (x < 0 || y < 0 || x >= W || y >= H || !livre[gi(x, y)]) continue;
+      const d = dx * dx + dy * dy; if (d < d0) { d0 = d; melhor = [x, y]; }
+    }
+    if (!melhor) return null; t = melhor;
+  }
+  const prev = new Int32Array(W * H).fill(-1), fila = [gi(sx, sy)]; prev[fila[0]] = fila[0]; let ok = false; const dest = gi(t[0], t[1]);
+  for (let h = 0; h < fila.length; h++) {
+    const c = fila[h]; if (c === dest) { ok = true; break; }
+    const cx = c % W, cy = (c / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue; const n = gi(x, y);
+      if (prev[n] !== -1 || !livre[n]) continue; prev[n] = c; fila.push(n);
+    }
+  }
+  if (!ok) return null;
+  const out = []; for (let c = dest; c !== gi(sx, sy); c = prev[c]) out.push([c % W, (c / W) | 0]); return out.reverse();
+}
+
+/* ======================================================================= HUD, painéis */
+let aberto = null;
+function hud() {
+  $("#coins").textContent = `${S.coins} LC`;
+  $("#nivel").innerHTML = `${esc(S.nome)} <small>· nível ${nivelGeral()}</small>`;
+  const p = Math.max(0, S.boss) / 1000; $("#bossbar").style.width = (p * 100).toFixed(0) + "%"; $("#bosshp").textContent = `${Math.max(0, Math.round(S.boss))} / 1000`;
+}
+function relogio() { const d = new Date(); $("#hora").innerHTML = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} <small>${d.getHours() >= 20 || d.getHours() < 6 ? "noite" : d.getHours() < 12 ? "manhã" : "tarde"}</small>`; }
+function painel(titulo, html, bind) { aberto = { titulo, html, bind }; $("#cxt").textContent = titulo; $("#cxc").innerHTML = typeof html === "function" ? html() : html; $("#modal").hidden = false; if (bind) bind($("#cxc")); }
+function redesenhar() { if (aberto) painel(aberto.titulo, typeof aberto.html === "function" ? aberto.html() : aberto.html, aberto.bind); }
+function fechar() { aberto = null; $("#modal").hidden = true; $("#cxc").innerHTML = ""; }
+function pv(id, ...a) { PAINEIS[id] && PAINEIS[id](...a); }
+const slotHtml = (s, i) => { const it = ITENS[s.id]; return `<div class="slot raro-${it.r}"><span class="sw" style="background:${it.cor}"></span><b style="font-weight:600">${esc(it.n)}</b><small style="color:var(--muted)">${esc(it.d)}</small><span class="n">${s.n}</span></div>`; };
+const reqHtml = (req) => Object.entries(req).map(([id, n]) => `<span class="${tem(id) >= n ? "tag ok" : "tag"}">${tem(id)}/${n} ${esc(ITENS[id].n)}</span>`).join(" ");
+const PAINEIS = {
+  inv() {
+    painel("Carrinho", () => `<p>O carrinho leva <b>${espacos()} tipos de item</b> por vez. Logística maior abre mais espaço.</p><div class="grid">${S.inv.map(slotHtml).join("")}${Array.from({ length: Math.max(0, espacos() - S.inv.length) }, () => '<div class="slot vazio">livre</div>').join("")}</div>`);
+  },
+  skl() {
+    painel("Skills", () => `<p>Cada skill sobe com trabalho de verdade no lab. Os bônus facilitam o dia a dia e não mexem em moedas.</p>${Object.entries(SKILLS).map(([k, s]) => { const n = nivelDe(k); return `<div class="sk"><div><b>${s.n}</b> <span class="tag am">nível ${n.l}</span><br><small style="color:var(--muted)">${s.d}</small></div><span class="tag">${n.l >= 20 ? "máx." : `${n.atual}/${n.falta} xp`}</span><div class="meter"><i style="width:${n.l >= 20 ? 100 : Math.round((n.atual / n.falta) * 100)}%"></i></div></div>`; }).join("")}<h3 class="h">Maestria por receita</h3>${Object.entries(SKUS).map(([k, s]) => { const m = maestriaDe(k); return `<div class="row"><div class="tx"><b>${s.cod} · ${s.n}</b><small>${m.n} montagens, ${m.l} sem falha</small></div><span class="tag ${m.tier === "ouro" ? "am" : m.tier === "prata" ? "vi" : m.tier === "bronze" ? "ok" : ""}">${m.tier}</span></div>`; }).join("")}`);
+  },
+  led() {
+    painel("Extrato de moedas", () => `<p>Cada moeda vem de um <b>evento verificado</b> (entrega, missão). O saldo é a soma do extrato, que só acrescenta linhas. Saldo: <b>${S.coins} LC</b>.</p><div class="ledger">${S.ledger.length ? S.ledger.map((l) => `<span style="color:var(--muted)">${new Date(l.t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span><span>${esc(l.m)}</span><span class="${l.v > 0 ? "g" : "s"}">${l.v > 0 ? "+" : ""}${l.v}</span>`).join("") : "<span></span><span style='color:var(--muted)'>Nada ainda: entregue um SKU no portal MEGA.</span><span></span>"}</div>`);
+  },
+  con() {
+    painel("Conquistas", () => `<div class="grid">${Object.entries(CONQ).map(([k, c]) => `<div class="slot ${S.conq[k] ? "raro-l" : "vazio"}"><b style="font-weight:600">${c[0]}</b><small style="color:var(--muted)">${c[1]}</small>${S.conq[k] ? '<span class="tag ok">feito</span>' : ""}</div>`).join("")}</div>`);
+  },
+  aju() {
+    painel("Como jogar", `<p><b>Fluxo do lab:</b> pegue <b>rolos</b> e componentes no Almoxarifado, <b>fatie</b> uma receita na Escrivaninha, leve a receita e um rolo a uma <b>impressora</b>, recolha as peças, <b>monte</b> o SKU na Bancada e <b>entregue</b> no Portal MEGA.</p><p>Falha de impressão vira um novelo de spaghetti: limpe para voltar a imprimir. Entregas sem falha dão bônus e machucam o <b>Refugão do mês</b>, a meta da equipe.</p><p>Moedas compram visual e decoração. Pausas no café dão um pequeno bônus de XP. Agradeça colegas no Mural.</p><p>No celular: use o direcional ou toque no chão para andar, e o botão laranja para interagir.</p>`);
+  },
+  mis() {
+    painel("Quadro de Missões", () => `<p>Pedidos do dia. O <b>Oráculo</b> destaca o de menor folga.</p>${missoes().map((m) => { const s = SKUS[m.sku]; const sug = sugerida() === m; return `<div class="row"><div class="tx"><b>${esc(m.nome)}</b> ${sug ? '<span class="tag am">sugerido</span>' : ""}<small>${m.q}x ${s.cod} · ${s.n} · ${m.feito}/${m.q} entregues · prazo ${m.prazo} min</small></div>${m.ok ? '<span class="tag ok">feita</span>' : `<span class="tag">+${Math.round(s.v * m.q * 0.4)} LC bônus</span>`}</div>`; }).join("")}`);
+  },
+};
+function sugerida() { const l = missoes().filter((m) => !m.ok); return l.sort((a, b) => (a.prazo - a.feito * 3) - (b.prazo - b.feito * 3))[0]; }
+
+/* ---- painéis das estações ---- */
+function pAlmox() {
+  painel("Almoxarifado", () => `<p>Requisite o que precisa. O estoque repõe sozinho com o tempo. Carrinho: ${S.inv.length}/${espacos()} tipos.</p>${["rolo_pla", "rolo_tpu", "parafuso", "led", "ima"].map((id) => `<div class="row"><span class="sw" style="background:${ITENS[id].cor}"></span><div class="tx"><b>${ITENS[id].n}</b><small>${ITENS[id].d} · estoque ${S.stock[id]}</small></div><button class="btn" data-pegar="${id}" ${S.stock[id] < 1 ? "disabled" : ""}>Pegar</button></div>`).join("")}<div class="row"><div class="tx"><b>Devolver ao estoque</b><small>Material que sobrou volta para a prateleira.</small></div><button class="btn sec" data-devolver="1">Devolver rolos</button></div>`, (c) => {
+    $$("[data-pegar]", c).forEach((b) => b.onclick = () => { const id = b.dataset.pegar; if (S.stock[id] < 1) return; if (!dar(id, 1)) { toast("Carrinho cheio"); return; } S.stock[id]--; ganharXp("log", 3); redesenhar(); });
+    $$("[data-devolver]", c).forEach((b) => b.onclick = () => { for (const id of ["rolo_pla", "rolo_tpu"]) { const n = tem(id); if (n) { tirar(id, n); S.stock[id] += n; } } redesenhar(); salvarLogo(); });
+  });
+}
+function pFatia() {
+  painel("Escrivaninha de Fatiamento", () => `<p>Fatiar gera uma <b>receita</b>, que vai junto com um rolo para a impressora. ${nv("fat") >= 2 ? "Seu nível mostra peso e tempo estimados." : "No nível 2 você passa a ver peso e tempo."}</p>${Object.entries(FATIAS).map(([k, f]) => { const bloq = (f.trava && !S.unl[f.trava]) || nv("fat") < f.min - 1; return `<div class="row"><div class="tx"><b>${f.n}</b><small>${f.q} peça(s) por impressão${nv("fat") >= 2 ? ` · cerca de ${f.g} g · ${f.t} s` : ""} · ${ITENS[f.mat].n}</small>${f.trava && !S.unl[f.trava] ? '<small style="color:var(--accent)">Trave: desbloqueie no Laboratório de Protótipos.</small>' : ""}</div><button class="btn" data-fatiar="${k}" ${bloq ? "disabled" : ""}>Fatiar</button></div>`; }).join("")}`, (c) => {
+    $$("[data-fatiar]", c).forEach((b) => b.onclick = () => { const f = FATIAS[b.dataset.fatiar]; if (!dar(f.item, 1)) { toast("Carrinho cheio"); return; } ganharXp("fat", 16, f.n); conquista("fat"); redesenhar(); });
+  });
+}
+function pBancada() {
+  painel("Bancada de Montagem", () => `<p>Junte as peças e componentes. A <b>maestria</b> da receita sobe a cada montagem.</p>${Object.entries(SKUS).map(([k, s]) => { const bloq = s.trava && !S.unl[s.trava]; const ok = Object.entries(s.req).every(([id, n]) => tem(id) >= n); const m = maestriaDe(k); return `<div class="row"><div class="tx"><b>${s.cod} · ${s.n}</b> <span class="tag">${m.tier}</span><small>${bloq ? "Receita ainda não desbloqueada." : ""}</small><div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${reqHtml(s.req)}</div></div><button class="btn" data-montar="${k}" ${bloq || !ok ? "disabled" : ""}>Montar</button></div>`; }).join("")}`, (c) => {
+    $$("[data-montar]", c).forEach((b) => b.onclick = () => montar(b.dataset.montar, c));
+  });
+}
+let montando = false;
+function montar(k, c) {
+  if (montando) return; const s = SKUS[k]; montando = true; const dur = Math.max(1200, 3200 - nv("mon") * 130);
+  c.innerHTML = `<p>Montando <b>${s.n}</b>...</p><div class="meter"><i id="mp" style="width:0%;transition:width ${dur}ms linear"></i></div>`; requestAnimationFrame(() => { const m = $("#mp"); if (m) m.style.width = "100%"; });
+  setTimeout(() => {
+    montando = false;
+    if (!Object.entries(s.req).every(([id, n]) => tem(id) >= n)) { redesenhar(); return; }
+    for (const [id, n] of Object.entries(s.req)) tirar(id, n);
+    const limpa = S.cleanRun > 0; const m = S.maest[k] || (S.maest[k] = { n: 0, l: 0 }); m.n++; if (limpa) m.l++;
+    dar(s.out, 1) || toast("Carrinho cheio: o SKU ficou na bancada");
+    ganharXp("mon", s.xp, s.n); conquista("mont"); if (maestriaDe(k).tier === "ouro") conquista("ouro"); feed(`Montou ${s.n}`, "ok"); redesenhar();
+  }, dur);
+}
+function pEnferm() {
+  painel("Enfermaria das Máquinas", () => `<p>Aqui as máquinas são cuidadas. O <b>kit de limpeza</b> corta pela metade o esforço para limpar uma falha.</p><div class="row"><span class="sw" style="background:${ITENS.kit.cor}"></span><div class="tx"><b>${ITENS.kit.n}</b><small>Custa 25 LC · você tem ${tem("kit")}</small></div><button class="btn" data-kit="1" ${S.coins < 25 ? "disabled" : ""}>Comprar</button></div>`, (c) => {
+    $$("[data-kit]", c).forEach((b) => b.onclick = () => { if (!gastar(25, "Kit de limpeza")) return; if (!dar("kit", 1)) { S.coins += 25; hud(); toast("Carrinho cheio"); return; } redesenhar(); });
+  });
+}
+function pProto() {
+  painel("Laboratório de Protótipos", () => `<p>Gaste um rolo em um protótipo para <b>desbloquear receitas novas</b>. Protótipo não vai para a entrega e não entra na meta.</p><div class="row"><div class="tx"><b>Linha Suporte de Celular</b><small>${S.unl.suporte ? "Já desbloqueada." : "Pede 1 rolo PLA e Fatiamento nível 2."}</small></div><button class="btn" data-proto="1" ${S.unl.suporte || tem("rolo_pla") < 1 || nv("fat") < 2 ? "disabled" : ""}>Prototipar</button></div>`, (c) => {
+    $$("[data-proto]", c).forEach((b) => b.onclick = () => { if (!tirar("rolo_pla", 1)) return; S.unl.suporte = 1; ganharXp("imp", 25, "protótipo"); conquista("proto"); feed("Receita desbloqueada: Suporte de Celular", "ok"); redesenhar(); salvarLogo(); });
+  });
+}
+function pMega() {
+  const skus = S.inv.filter((x) => ITENS[x.id].r === "e");
+  painel("Portal MEGA", () => `<p>Entrega ao almoxarifado do MEGA. Cada entrega vira moedas e conta para o pedido que a pede. Sequência limpa: <b>${S.cleanRun}</b>.</p>${S.inv.filter((x) => ITENS[x.id].r === "e").map((x) => `<div class="row"><span class="sw" style="background:${ITENS[x.id].cor}"></span><div class="tx"><b>${ITENS[x.id].n}</b><small>${x.n} no carrinho</small></div><button class="btn" data-ent="${x.id}">Entregar 1</button></div>`).join("") || '<div class="row"><div class="tx">Nenhum SKU montado no carrinho.<small>Monte na Bancada e volte aqui.</small></div></div>'}`, (c) => {
+    $$("[data-ent]", c).forEach((b) => b.onclick = () => entregar(b.dataset.ent));
+  });
+}
+function entregar(item) {
+  const k = Object.keys(SKUS).find((x) => SKUS[x].out === item), s = SKUS[k]; if (!tirar(item, 1)) return;
+  const bonus = Math.min(0.3, S.cleanRun * 0.1), v = Math.round(s.v * (1 + bonus)); S.entregas++; ganhar(v, `Entrega ${s.cod}${bonus ? " · sem falha" : ""}`);
+  S.serie = bonus ? S.serie + 1 : 0; if (S.serie >= 3) conquista("limpa"); conquista("ent");
+  S.boss = Math.max(0, S.boss - (bonus ? 60 : 30)); if (S.boss <= 0) { toast("Refugão derrotado! Meta da equipe batida", 3200); S.boss = 1000; feed("A equipe derrotou o Refugão do mês", "ok"); }
+  const m = missoes().find((x) => x.sku === k && !x.ok); if (m) { m.feito++; if (m.feito >= m.q) { m.ok = true; const b = Math.round(s.v * m.q * 0.4); ganhar(b, `Missão: ${m.nome}`); } }
+  hud(); salvarLogo(); redesenhar();
+}
+function pLoja() {
+  painel("Lojinha do Lab", () => `<p>Visual e decoração. Nada aqui muda o trabalho. As decorações ficam no pátio para a equipe toda ver. Saldo: <b>${S.coins} LC</b>.</p>${LOJA.map((i) => { const tm = S.tem.includes(i.id) || (i.t === "dec" && S.dec.includes(i.id)); const uso = (i.t === "cor" && S.cor === i.v) || (i.t === "acc" && S.acc.includes(i.id)) || (i.t === "pet" && S.pet === i.v); return `<div class="row"><div class="tx"><b>${i.n}</b><small>${i.t === "dec" ? "Decoração coletiva" : i.t === "cor" ? "Cor do jaleco" : i.t === "acc" ? "Acessório" : "Visual do Jarvis"} · ${i.p} LC</small></div>${tm ? `<button class="btn sec" data-uso="${i.id}">${uso ? "Tirar" : i.t === "dec" ? "Comprada" : "Usar"}</button>` : `<button class="btn" data-comprar="${i.id}" ${S.coins < i.p ? "disabled" : ""}>Comprar</button>`}</div>`; }).join("")}`, (c) => {
+    $$("[data-comprar]", c).forEach((b) => b.onclick = () => { const i = LOJA.find((x) => x.id === b.dataset.comprar); if (!gastar(i.p, i.n)) return; if (i.t === "dec") S.dec.push(i.id); else S.tem.push(i.id); aplicarVisual(i); redesenhar(); });
+    $$("[data-uso]", c).forEach((b) => b.onclick = () => { const i = LOJA.find((x) => x.id === b.dataset.uso); if (i.t === "dec") return; aplicarVisual(i, true); redesenhar(); });
+  });
+}
+function aplicarVisual(i, alternar) {
+  if (i.t === "cor") S.cor = alternar && S.cor === i.v ? "#4a90ff" : i.v;
+  if (i.t === "acc") { if (S.acc.includes(i.id)) { if (alternar) S.acc = S.acc.filter((x) => x !== i.id); } else S.acc.push(i.id); }
+  if (i.t === "pet") S.pet = alternar && S.pet === i.v ? 0x5bf0ff : i.v;
+  if (i.t === "dec") window.__cena && window.__cena.decorar();
+  window.__cena && window.__cena.atualizarVisual(); salvarLogo();
+}
+function pObg() {
+  painel("Mural de Agradecimentos", () => `<p>Agradeça um colega por uma ajuda. Aqui ninguém ganha moeda nem ranking: é só gentileza. Agradecimentos restantes hoje: <b>${S.obgHoje}</b>. Você recebeu <b>${S.obg}</b>.</p>${BOTS.map((b) => `<div class="row"><span class="sw" style="background:${b.cor}"></span><div class="tx"><b>${b.n}</b><small>${b.papel}</small></div><button class="btn" data-obg="${b.n}" ${S.obgHoje < 1 ? "disabled" : ""}>Agradecer</button></div>`).join("")}`, (c) => {
+    $$("[data-obg]", c).forEach((b) => b.onclick = () => { if (S.obgHoje < 1) return; S.obgHoje--; feed(`Você agradeceu ${b.dataset.obg}`, "ok"); conquista("obg"); redesenhar(); salvarLogo(); });
+  });
+}
+function pCafe() {
+  if (cafeBonus()) { toast("Você já está descansado"); return; }
+  painel("Café da equipe", `<p>Uma pausa faz bem. Tomando um café você ganha <b>+10% de XP por 3 minutos</b>. Não custa nada e não é cobrado de ninguém.</p><button class="btn" id="tomar">Tomar um café</button>`, (c) => { $("#tomar", c).onclick = () => { cafeAte = Date.now() + 180000; conquista("cafe"); feed("Pausa feita: +10% de XP por 3 min", "ok"); fechar(); }; });
+}
+function pOraculo() {
+  const m = sugerida(); painel("Oráculo do Escalonador", `<p>${m ? `Sugestão: <b>${esc(m.nome)}</b>, ${m.q}x ${SKUS[m.sku].cod} · ${SKUS[m.sku].n}. É o pedido de menor folga.` : "Sem pedidos abertos. Aproveite para fatiar e treinar."}</p><p>No sistema real, quem sugere é o escalonador do CATOS, com as regras que o lab já usa.</p>`);
+}
+function pRefugo() { painel("Caixa de Reciclagem", `<p>O refugo do lab vai para reciclagem. Falhas limpas nesta partida: <b>${S.falhas}</b>. Cada falha limpa ajuda a mapear o que deu errado.</p>`); }
+
+/* ---- impressoras ---- */
+function pImpressora(e) {
+  const p = e.est;
+  if (p.estado === "imprimindo") { toast(`${e.nome}: ${Math.round(p.prog * 100)}% · faltam ${Math.max(1, Math.round((1 - p.prog) * p.dur / 1000))} s${p.dono ? " (" + p.dono + ")" : ""}`); return; }
+  if (p.estado === "pronto") { if (p.dono) { toast(`${e.nome}: peça de ${p.dono}`); return; } const f = FATIAS[p.rec]; if (!dar(f.peca, f.q)) { toast("Carrinho cheio"); return; } p.estado = "ocioso"; p.prog = 0; e.visual(); feed(`Recolheu ${f.q}x ${ITENS[f.peca].n}`, "ok"); ganharXp("imp", 14, "impressão"); conquista("print"); return; }
+  if (p.estado === "erro") { limparFalha(e); return; }
+  const recs = S.inv.filter((x) => ITENS[x.id].rec);
+  painel(e.nome, () => `<p>${e.modelo} · ociosa. Escolha uma receita. O rolo certo é pego do carrinho. Chance de falha: <b>${Math.round(chanceErro() * 100)}%</b>.</p>${recs.map((x) => { const f = FATIAS[ITENS[x.id].rec]; const ok = tem(f.mat) >= 1; return `<div class="row"><div class="tx"><b>${f.n}</b><small>${f.q} peça(s) · ${f.t} s · pede ${ITENS[f.mat].n} (você tem ${tem(f.mat)})</small></div><button class="btn" data-imp="${x.id}" ${ok ? "" : "disabled"}>Imprimir</button></div>`; }).join("") || '<div class="row"><div class="tx">Sem receitas no carrinho.<small>Fatie uma na Escrivaninha de Fatiamento.</small></div></div>'}`, (c) => {
+    $$("[data-imp]", c).forEach((b) => b.onclick = () => { const f = FATIAS[ITENS[b.dataset.imp].rec]; if (!tirar(b.dataset.imp, 1) || !tirar(f.mat, 1)) return; p.estado = "imprimindo"; p.rec = ITENS[b.dataset.imp].rec; p.t0 = performance.now(); p.dur = f.t * 1000 / (1 + Math.min(0.2, nv("imp") * 0.01)); p.prog = 0; p.dono = null; p.falhaEm = Math.random() < chanceErro() ? 0.35 + Math.random() * 0.45 : 2; e.visual(); fechar(); feed(`Iniciou ${f.n} na ${e.nome.slice(-3)}`, "ok"); });
+  });
+}
+const chanceErro = () => Math.max(0.04, 0.16 - nv("imp") * 0.012);
+function limparFalha(e) {
+  const kit = tem("kit") > 0; const need = Math.max(3, 9 - Math.floor(nv("man") / 2)) / (kit ? 2 : 1); let n = Math.ceil(need);
+  painel(e.nome + " · falha", () => `<p>Um novelo de spaghetti travou a impressão. ${kit ? "O kit de limpeza ajuda." : ""} Toque em <b>Limpar</b> (ou aperte Espaço) até acabar.</p><div class="meter"><i id="lm" style="width:0%"></i></div><button class="btn" id="lp" style="min-height:56px;font-size:16px">Limpar!</button>`, (c) => {
+    let feitos = 0; const fn = () => { feitos++; $("#lm").style.width = Math.min(100, (feitos / n) * 100) + "%"; if (feitos >= n) { if (kit) tirar("kit", 1); e.est.estado = "ocioso"; e.est.prog = 0; S.falhas++; S.cleanRun = 0; ganharXp("man", 22, "falha limpa"); conquista("spag"); S.boss = Math.min(1000, S.boss + 15); e.visual(); fechar(); feed("Falha limpa. A sequência limpa recomeça", "err"); window.__limpar = null; } };
+    window.__limpar = fn; $("#lp", c).onclick = fn;
+  });
+}
+const PAINEL_DE = { almox: pAlmox, fatia: pFatia, bancada: pBancada, enferm: pEnferm, proto: pProto, mega: pMega, loja: pLoja, obg: pObg, cafe: pCafe, oraculo: pOraculo, refugo: pRefugo, quadro: () => PAINEIS.mis() };
+function interagir(e) { if (!e) return; if (e.tipo === "imp") return pImpressora(e); const f = PAINEL_DE[e.tipo]; f && f(); }
+
+/* ======================================================================= Phaser */
+class Lab extends Phaser.Scene {
+  create() {
+    window.__cena = this; construir(); colocarEstacoes(); this.texturas(); this.desenharMapa(); this.criarEstacoes(); this.decorar();
+    const sx = 46 * TS, sy = 53 * TS;
+    this.eu = this.criarPersonagem(sx, sy, S.nome, S.cor, true); this.eu.vel = 0; this.caminhoAtual = []; this.dest = null;
+    this.pet = this.add.container(sx - 20, sy + 10, [this.add.circle(0, 0, 7, S.pet).setStrokeStyle(2, 0x0e1117), this.add.rectangle(0, 0, 8, 3, 0x0e1117)]).setDepth(5000); this.petTxt = this.add.text(0, -20, "", { fontFamily: "Inter, sans-serif", fontSize: "10px", color: "#e9edf4", backgroundColor: "#161b25", padding: { x: 5, y: 3 } }).setOrigin(0.5).setDepth(5001).setVisible(false);
+    this.bots = BOTS.map((b, i) => { const p = this.criarPersonagem(40 * TS + i * 60, 52 * TS, b.n, b.cor, false); p.bot = b; p.rota = 0; p.espera = Math.random() * 3000; p.cam = []; p.acao = "chegando"; return p; });
+    this.cameras.main.setBounds(0, 0, W * TS, H * TS); this.cameras.main.startFollow(this.eu, true, 0.12, 0.12); this.ajustarZoom(); this.scale.on("resize", () => this.ajustarZoom());
+    this.noite = this.add.rectangle(0, 0, 4000, 4000, 0x0a1030, 0).setOrigin(0).setScrollFactor(0).setDepth(9000);
+    this.teclas = this.input.keyboard.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE");
+    this.input.on("pointerdown", (p) => { if (aberto || !p.isDown) return; const tx = Math.floor(p.worldX / TS), ty = Math.floor(p.worldY / TS); if (tx < 0 || ty < 0 || tx >= W || ty >= H) return; const alvoEst = ST.find((s) => p.worldX >= s.x * TS && p.worldX <= (s.x + s.w) * TS && p.worldY >= s.y * TS && p.worldY <= (s.y + s.h) * TS); this.irPara(tx, ty); this.alvoEst = alvoEst || null; });
+    this.dicaT = 0; this.tipsFeitas = {}; this.acaoAtual = null; this.proxTick = 0; this.minimapa = $("#mini").getContext("2d"); this.mmT = 0;
+    window.addEventListener("keydown", (ev) => { if (ev.key === "e" || ev.key === "E") { if (!aberto) interagir(this.acaoAtual); } if (ev.key === " " && window.__limpar) { ev.preventDefault(); window.__limpar(); } });
+    $("#acao").onclick = () => interagir(this.acaoAtual);
+    this.apresentacao();
+  }
+  ajustarZoom() { const w = this.scale.width; this.cameras.main.setZoom(Phaser.Math.Clamp(Math.round((w / (20 * TS)) * 4) / 4, 1, 2.5)); }
+  texturas() {
+    const g = this.make.graphics({ add: false });
+    const bloco = (k, w, h, f) => { g.clear(); f(g); g.generateTexture(k, w, h); };
+    // personagem 16x20 px lógicos, escala 2
+    const quadro = (k, cor, braco) => bloco(k, 32, 40, (g) => { const r = (x, y, w, h, c) => { g.fillStyle(c, 1); g.fillRect(x * 2, y * 2, w * 2, h * 2); };
+      r(4, 17, 8, 2, 0x000000); g.fillStyle(0x000000, 0.25); g.fillRect(8, 36, 16, 4);
+      r(5, 12, 3, 5 + braco, 0x2b3141); r(8, 12, 3, 5 - braco, 0x2b3141); r(3, 6, 10, 7, cor); r(2, 7, 2, 5 + braco, cor); r(12, 7, 2, 5 - braco, cor); r(5, 1, 6, 6, 0xf1c9a5); r(5, 1, 6, 2, 0x3a2a1c); r(6, 4, 1, 1, 0x1b1b1b); r(9, 4, 1, 1, 0x1b1b1b); });
+    for (const [k, c] of [["p", 0x4a90ff], ["b0", 0x3fb37f], ["b1", 0x5bb8ff], ["b2", 0xb18cff], ["b3", 0xffb020], ["b4", 0xff7bb5]]) { quadro(k + "_a", c, 0); quadro(k + "_b", c, 1); }
+    bloco("espag", 40, 36, (g) => { g.fillStyle(0xff6b5b, 1); for (let i = 0; i < 9; i++) { g.fillStyle(i % 2 ? 0xff6b5b : 0xffb3a8, 1); g.fillRect(4 + i * 3, 6 + ((i * 7) % 20), 14, 3); } g.fillStyle(0x0e1117, 1); g.fillRect(12, 14, 4, 4); g.fillRect(24, 14, 4, 4); });
+    g.destroy();
+  }
+  cor(t) { return { [T.PISO]: 0xc1c9d6, [T.PISO2]: 0xb8c1cf, [T.MURO]: 0x2a3142, [T.PORTA]: 0xdcc9a0, [T.PATIO]: 0xc9b48f, [T.GRAMA]: 0x4f9d5d }[t]; }
+  desenharMapa() {
+    const CH = 1024, nx = Math.ceil(W * TS / CH), ny = Math.ceil(H * TS / CH);
+    for (let cy = 0; cy < ny; cy++) for (let cx = 0; cx < nx; cx++) {
+      const g = this.make.graphics({ add: false });
+      for (let ty = 0; ty < 32; ty++) for (let tx = 0; tx < 32; tx++) {
+        const x = cx * 32 + tx, y = cy * 32 + ty; if (x >= W || y >= H) continue; const t = grade[gi(x, y)];
+        let c = this.cor(t); if (t === T.GRAMA && (x * 7 + y * 13) % 5 === 0) c = 0x56a864; if (t === T.PATIO && (x + y) % 2) c = 0xc2ac86;
+        g.fillStyle(c, 1); g.fillRect(tx * TS, ty * TS, TS, TS);
+        if (t === T.MURO) { g.fillStyle(0x3b4459, 1); g.fillRect(tx * TS, ty * TS, TS, 6); g.fillStyle(0x1b2030, 1); g.fillRect(tx * TS, ty * TS + TS - 5, TS, 5); }
+        if (t === T.PORTA) { g.fillStyle(0xcfb785, 1); g.fillRect(tx * TS + 2, ty * TS + 2, TS - 4, TS - 4); }
+        if (t === T.GRAMA && (x * 11 + y * 3) % 9 === 0) { g.fillStyle(0x3e8a4c, 1); g.fillRect(tx * TS + 8, ty * TS + 10, 3, 6); g.fillRect(tx * TS + 14, ty * TS + 6, 3, 8); }
+      }
+      g.generateTexture(`ch${cx}_${cy}`, CH, CH); g.destroy(); this.add.image(cx * CH, cy * CH, `ch${cx}_${cy}`).setOrigin(0).setDepth(0);
+    }
+    // placas das salas
+    const placas = [["SALA DAS FORJAS", 24, 5], ["ALMOXARIFADO", 58, 5], ["RECEPÇÃO", 81, 5], ["FATIAMENTO", 13, 30], ["MONTAGEM", 35, 30], ["ENFERMARIA", 54, 30], ["PROTÓTIPOS", 69, 30], ["PORTAL MEGA", 84, 30], ["PÁTIO", 48, 48]];
+    for (const [t, x, y] of placas) this.add.text(x * TS, y * TS, t, { fontFamily: "Silkscreen, monospace", fontSize: "12px", color: "#1b2030" }).setOrigin(0.5).setAlpha(0.55).setDepth(1);
+  }
+  caixa(g, x, y, w, h, c, borda = 0x1b2030) { g.fillStyle(borda, 1); g.fillRect(x, y, w, h); g.fillStyle(c, 1); g.fillRect(x + 2, y + 2, w - 4, h - 4); }
+  criarEstacoes() {
+    for (const e of ST) {
+      const w = e.w * TS, h = e.h * TS, g = this.make.graphics({ add: false });
+      const cx = (x, y, ww, hh, c) => this.caixa(g, x, y, ww, hh, c);
+      if (e.tipo === "imp") { // base, caixa da máquina, vidro
+        g.fillStyle(0x000000, 0.2); g.fillRect(4, h - 6, w - 8, 6); cx(4, 6, w - 8, h - 10, 0x39435a); cx(10, 10, w - 20, h - 26, 0x1d2433); g.fillStyle(0x6a7a99, 0.5); g.fillRect(14, 14, w - 28, 6); cx(w / 2 - 12, h - 14, 24, 8, 0x242c3d);
+        g.fillStyle(0xdde3ee, 0.9); g.fillRect(16, h - 30, w - 32, 4); g.fillStyle(0xffb020, 1); g.fillRect(w / 2 - 4, 20, 8, 9); g.fillStyle(0x1b2030, 1); g.fillCircle(24, 22, 8); g.fillStyle([0xe0483c, 0x3a8bff, 0x4fd18b, 0xffb020, 0xb18cff, 0xff7bb5][parseInt(e.id.slice(3), 10) % 6], 1); g.fillCircle(24, 22, 6); g.fillStyle(0x1b2030, 1); g.fillCircle(24, 22, 2);
+        g.generateTexture("t_" + e.id, w, h); g.destroy(); e.sp = this.add.image(e.x * TS, e.y * TS, "t_" + e.id).setOrigin(0).setDepth(e.y * TS + h);
+        e.est = { estado: Math.random() < 0.3 ? "imprimindo" : "ocioso", prog: Math.random(), t0: performance.now(), dur: 20000 + Math.random() * 20000, dono: Math.random() < 0.5 ? BOTS[(Math.random() * 5) | 0].n : null, rec: "capa", falhaEm: 2 };
+        if (e.est.estado === "ocioso") e.est.dono = null; else e.est.t0 -= e.est.prog * e.est.dur;
+        e.luz = this.add.rectangle(e.x * TS + w - 12, e.y * TS + 14, 8, 8, 0x888888).setDepth(e.y * TS + h + 1); e.bar = this.add.rectangle(e.x * TS + 10, e.y * TS + 22, 0, 5, 0x4fd18b).setOrigin(0, 0.5).setDepth(e.y * TS + h + 1);
+        e.rot = this.add.text(e.x * TS + w / 2, e.y * TS + h + 8, e.nome.slice(-3), { fontFamily: "Silkscreen, monospace", fontSize: "9px", color: "#1b2030" }).setOrigin(0.5).setDepth(e.y * TS + h + 1);
+        e.mon = this.add.image(e.x * TS + w / 2, e.y * TS + 16, "espag").setVisible(false).setDepth(e.y * TS + h + 2); e.visual = () => this.visualImp(e);
+        this.visualImp(e); continue;
+      }
+      const cores = { almox: 0x7a6a4f, quadro: 0x6b4a2d, oraculo: 0x5b6bff, fatia: 0x4b5d85, bancada: 0x8a6a3d, enferm: 0xe8eef7, proto: 0x6b3d99, mega: 0x2f8f6a, cafe: 0x9b6a3d, loja: 0xb0563a, obg: 0xc9a13a, refugo: 0x3f7f58 };
+      const c = cores[e.tipo] || 0x666666; g.fillStyle(0x000000, 0.2); g.fillRect(4, h - 6, w - 8, 6); cx(2, 2, w - 4, h - 6, c);
+      if (e.tipo === "almox") { for (let i = 0; i < Math.floor(w / 24); i++) { g.fillStyle([0xe0483c, 0x3a3f4b, 0xffb020, 0x5bb8ff][i % 4], 1); g.fillRect(8 + i * 24, 8, 16, 18); } }
+      if (e.tipo === "quadro") { g.fillStyle(0xf3e9c9, 1); for (let i = 0; i < 5; i++) g.fillRect(10 + i * 34, 10, 26, 30); }
+      if (e.tipo === "oraculo") { g.fillStyle(0x000000, 0.3); g.fillCircle(w / 2, h / 2, 22); g.fillStyle(0x9aa6ff, 1); g.fillCircle(w / 2, h / 2 - 2, 16); g.fillStyle(0xffffff, 0.6); g.fillCircle(w / 2 - 5, h / 2 - 8, 5); }
+      if (e.tipo === "cafe") { g.fillStyle(0xf1e6d2, 1); for (let i = 0; i < 4; i++) g.fillRect(14 + i * 48, 14, 28, 20); }
+      if (e.tipo === "enferm") { g.fillStyle(0xe0483c, 1); g.fillRect(w / 2 - 3, 10, 6, 22); g.fillRect(w / 2 - 11, 18, 22, 6); }
+      if (e.tipo === "mega") { g.fillStyle(0x0b2d22, 1); g.fillRect(14, 10, w - 28, h - 24); g.fillStyle(0x4fd18b, 1); g.fillRect(20, 16, w - 40, 6); }
+      if (e.tipo === "loja") { for (let i = 0; i < 4; i++) { g.fillStyle([0xffb020, 0x5bb8ff, 0xff7bb5, 0x3fb37f][i], 1); g.fillRect(14 + i * 48, 12, 30, 22); } }
+      if (e.npc) { g.clear(); g.fillStyle(0x000000, 0.2); g.fillRect(6, h - 6, w - 12, 6); g.fillStyle(0x7a6a4f, 1); g.fillRect(10, 22, w - 20, h - 28); g.fillStyle(0xf1c9a5, 1); g.fillRect(w / 2 - 9, 4, 18, 18); g.fillStyle(0xc9a13a, 1); g.fillRect(w / 2 - 11, 2, 22, 8); }
+      g.generateTexture("t_" + e.id, w, h); g.destroy(); this.add.image(e.x * TS, e.y * TS, "t_" + e.id).setOrigin(0).setDepth(e.y * TS + h);
+      this.add.text(e.x * TS + w / 2, e.y * TS - 6, e.nome, { fontFamily: "Silkscreen, monospace", fontSize: "9px", color: "#fff", stroke: "#0e1117", strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(e.y * TS + h + 1);
+    }
+    this.realce = this.add.rectangle(0, 0, 10, 10).setStrokeStyle(2, 0xffb020).setVisible(false).setDepth(8000).setOrigin(0);
+  }
+  decorar() {
+    this.decs = this.decs || []; this.decs.forEach((o) => o.destroy()); this.decs = [];
+    for (const id of S.dec) for (const [x, y] of DEC_POS[id] || []) {
+      const px = x * TS, py = y * TS;
+      if (id === "planta") { this.decs.push(this.add.rectangle(px + 16, py + 24, 14, 12, 0x8a5a2d).setDepth(py + 30), this.add.circle(px + 16, py + 14, 13, 0x3fb37f).setDepth(py + 31), this.add.circle(px + 10, py + 18, 8, 0x4fd18b).setDepth(py + 31)); }
+      if (id === "poster") { this.decs.push(this.add.rectangle(px + 16, py + 16, 44, 56, 0xf3e9c9).setStrokeStyle(2, 0x1b2030).setDepth(py + 30), this.add.text(px + 16, py + 16, "LAB", { fontFamily: "Silkscreen, monospace", fontSize: "14px", color: "#c46a00" }).setOrigin(0.5).setDepth(py + 31)); }
+      if (id === "luzes") { for (let i = 0; i < 5; i++) this.decs.push(this.add.circle(px + i * 14, py + (i % 2) * 4, 4, [0xffb020, 0xff7bb5, 0x5bb8ff, 0x4fd18b, 0xffd96b][i]).setDepth(7000)); }
+    }
+  }
+  criarPersonagem(x, y, nome, cor, eu) {
+    const k = eu ? "p" : "b" + BOTS.findIndex((b) => b.n === nome);
+    const sp = this.add.sprite(x, y, k + "_a").setOrigin(0.5, 0.85); sp.k = k; sp.rot = this.add.text(x, y - 40, nome, { fontFamily: "Inter, sans-serif", fontSize: "10px", fontStyle: "600", color: eu ? "#ffb020" : "#fff", stroke: "#0e1117", strokeThickness: 3 }).setOrigin(0.5).setDepth(7500);
+    sp.acc = this.add.container(x, y, []).setDepth(7400); if (eu) { sp.setTint(this.hex(S.cor)); this.atualizarAcc(sp); } return sp;
+  }
+  hex(s) { return parseInt(s.replace("#", ""), 16); }
+  atualizarVisual() { if (this.eu) { this.eu.setTint(this.hex(S.cor)); this.atualizarAcc(this.eu); this.pet.list[0].setFillStyle(S.pet); } }
+  atualizarAcc(sp) { sp.acc.removeAll(true); if (S.acc.includes("bone")) sp.acc.add(this.add.rectangle(0, -34, 14, 6, 0xe0483c)); if (S.acc.includes("oculos")) sp.acc.add(this.add.rectangle(0, -27, 12, 3, 0x6bd1ff)); if (S.acc.includes("cracha")) sp.acc.add(this.add.rectangle(4, -14, 5, 7, 0xffd24a)); }
+  visualImp(e) {
+    const p = e.est, c = { ocioso: 0x8a93a6, imprimindo: 0x4fd18b, pronto: 0x5bb8ff, erro: 0xff6b5b }[p.estado]; e.luz.setFillStyle(c); e.mon.setVisible(p.estado === "erro");
+    e.bar.width = p.estado === "imprimindo" ? (e.w * TS - 20) * p.prog : p.estado === "pronto" ? e.w * TS - 20 : 0; e.bar.setFillStyle(p.estado === "pronto" ? 0x5bb8ff : 0x4fd18b);
+  }
+  irPara(tx, ty) { const sx = Math.floor(this.eu.x / TS), sy = Math.floor(this.eu.y / TS); const c = caminho(sx, sy, tx, ty); this.caminhoAtual = c || []; }
+  vetor() {
+    let x = 0, y = 0; const t = this.teclas;
+    if (t.A.isDown || t.LEFT.isDown) x -= 1; if (t.D.isDown || t.RIGHT.isDown) x += 1; if (t.W.isDown || t.UP.isDown) y -= 1; if (t.S.isDown || t.DOWN.isDown) y += 1;
+    if (!x && !y && window.__joy && (Math.abs(window.__joy.x) > 0.2 || Math.abs(window.__joy.y) > 0.2)) { x = window.__joy.x; y = window.__joy.y; }
+    const l = Math.hypot(x, y); return l ? [x / l, y / l] : [0, 0];
+  }
+  mover(sp, dx, dy, dt, colide = true) {
+    const v = 150 * dt / 1000, r = 9; let nx = sp.x + dx * v, ny = sp.y + dy * v;
+    const ok = (x, y) => { for (const [ax, ay] of [[-r, -4], [r, -4], [-r, 6], [r, 6]]) { const tx = Math.floor((x + ax) / TS), ty = Math.floor((y + ay) / TS); if (tx < 0 || ty < 0 || tx >= W || ty >= H || !livre[gi(tx, ty)]) return false; } return true; };
+    if (!colide || ok(nx, sp.y)) sp.x = nx; if (!colide || ok(sp.x, ny)) sp.y = ny;
+  }
+  apresentacao() { this.dicas = [["Bem-vindo! Pegue um rolo e componentes no Almoxarifado.", () => true], ["Fatie uma receita na Escrivaninha de Fatiamento.", () => !S.conq.fat], ["Leve a receita e um rolo a uma impressora ociosa.", () => !S.conq.print && tem("rec_capa") > 0], ["Peças prontas? Monte o SKU na Bancada.", () => tem("peca_capa") > 1], ["SKU montado: entregue no Portal MEGA e ganhe moedas.", () => S.inv.some((x) => ITENS[x.id].r === "e")], ["Que tal uma pausa? O café dá um bônus pequeno de XP.", () => S.entregas >= 2 && !S.conq.cafe]]; }
+  update(t, dt) {
+    if (!this.eu) return; const eu = this.eu;
+    // movimento do jogador
+    let [vx, vy] = aberto || !window.__ativo ? [0, 0] : this.vetor();
+    if (vx || vy) { this.caminhoAtual = []; this.mover(eu, vx, vy, dt); eu.parou = 0; eu.dirx = vx; }
+    else if (this.caminhoAtual.length && !aberto) { const [px, py] = this.caminhoAtual[0], tx = px * TS + TS / 2, ty = py * TS + TS / 2, d = Math.hypot(tx - eu.x, ty - eu.y); if (d < 5) this.caminhoAtual.shift(); else { const ux = (tx - eu.x) / d, uy = (ty - eu.y) / d; this.mover(eu, ux, uy, dt, false); eu.dirx = ux; vx = ux; vy = uy; } if (!this.caminhoAtual.length && this.alvoEst) { /* chegou: interação fica por conta do botão */ } }
+    eu.andando = !!(vx || vy); this.animar(eu, t); eu.setDepth(eu.y + 2); eu.rot.setPosition(eu.x, eu.y - 44); eu.acc.setPosition(eu.x, eu.y - 4);
+    // pet
+    this.pet.x += (eu.x - 26 - this.pet.x) * 0.06; this.pet.y += (eu.y - 6 + Math.sin(t / 260) * 3 - this.pet.y) * 0.06; this.petTxt.setPosition(this.pet.x, this.pet.y - 20);
+    this.dicaT += dt; if (this.dicaT > 22000 && !aberto) { const d = this.dicas.find((x, i) => !this.tipsFeitas[i] && x[1]() && (this.tipsFeitas[i] = 1)); this.dicaT = 0; if (d) { this.petTxt.setText("Jarvis: " + d[0]).setVisible(true); this.time.delayedCall(5200, () => this.petTxt.setVisible(false)); } }
+    // impressoras
+    for (const e of IMPRESSORAS) { const p = e.est; if (p.estado === "imprimindo") { p.prog = Math.min(1, (performance.now() - p.t0) / p.dur); if (p.prog >= p.falhaEm && p.falhaEm <= 1) { p.estado = "erro"; p.falhaEm = 2; if (!p.dono) { S.cleanRun = 0; feed(`Falha na ${e.nome.slice(-3)}: spaghetti!`, "err"); } else this.time.delayedCall(9000, () => { if (p.estado === "erro" && p.dono) { p.estado = "ocioso"; p.dono = null; e.visual(); } }); e.visual(); } else if (p.prog >= 1) { p.estado = "pronto"; if (!p.dono) { if (S.cleanRun < 5) S.cleanRun++; feed(`${e.nome.slice(-3)} terminou: recolha as peças`, "ok"); } else this.time.delayedCall(7000, () => { if (p.estado === "pronto" && p.dono) { p.estado = "ocioso"; p.dono = null; e.visual(); } }); e.visual(); } else { e.bar.width = (e.w * TS - 20) * p.prog; } } if (p.estado === "erro") e.mon.setAlpha(0.7 + Math.sin(t / 120) * 0.3); }
+    // bots
+    for (const b of this.bots) { b.espera -= dt; if (!b.cam.length && b.espera <= 0) { const ro = b.bot.rota, ch = ro[b.rota++ % ro.length]; let alvo = ST.find((s) => s.key === ch || s.id === ch); if (ch === "forjas") { const livres = IMPRESSORAS.filter((e) => e.est.estado === "ocioso"); alvo = livres.length ? livres[(Math.random() * livres.length) | 0] : IMPRESSORAS[(Math.random() * 11) | 0]; } if (alvo) { const c = caminho(Math.floor(b.x / TS), Math.floor(b.y / TS), Math.floor(alvo.cx / TS), Math.floor((alvo.cy + alvo.h * TS / 2 + 12) / TS)); b.cam = c || []; b.alvo = alvo; b.acao = "indo: " + alvo.nome.replace("Impressora ", "").replace("Prateleiras do ", ""); } b.espera = 6000 + Math.random() * 6000; }
+      if (b.cam.length) { const [px, py] = b.cam[0], tx = px * TS + TS / 2, ty = py * TS + TS / 2, d = Math.hypot(tx - b.x, ty - b.y); if (d < 4) { b.cam.shift(); if (!b.cam.length) this.botAgir(b); } else { this.mover(b, (tx - b.x) / d, (ty - b.y) / d, dt * 0.85, false); b.dirx = tx - b.x; } b.andando = true; } else b.andando = false;
+      this.animar(b, t); b.setDepth(b.y + 2); b.rot.setPosition(b.x, b.y - 44); }
+    // interação mais próxima
+    this.proxTick += dt; if (this.proxTick > 90) { this.proxTick = 0; let melhor = null, d0 = 1e9; for (const s of ST) { const dx = eu.x - s.cx, dy = eu.y - s.cy, d = Math.hypot(Math.max(0, Math.abs(dx) - s.w * TS / 2), Math.max(0, Math.abs(dy) - s.h * TS / 2)); if (d < s.range * TS && d < d0) { d0 = d; melhor = s; } } this.acaoAtual = melhor; const b = $("#acao"); if (melhor && !aberto) { b.hidden = false; b.textContent = melhor.tipo === "imp" ? `${melhor.est.estado === "pronto" ? "Recolher" : melhor.est.estado === "erro" ? "Limpar falha" : melhor.est.estado === "imprimindo" ? "Ver andamento" : "Usar"}: ${melhor.nome.slice(-3)}` : `Interagir: ${melhor.nome}`; this.realce.setVisible(true).setPosition(melhor.x * TS - 2, melhor.y * TS - 2).setSize(melhor.w * TS + 4, melhor.h * TS + 4); } else { b.hidden = true; this.realce.setVisible(false); } }
+    // noite e minimapa
+    const h = new Date().getHours() + new Date().getMinutes() / 60; this.noite.setAlpha(h >= 20 || h < 5.5 ? 0.3 : h >= 18 ? 0.12 : h < 7 ? 0.1 : 0);
+    this.mmT += dt; if (this.mmT > 250) { this.mmT = 0; this.mini(); this.presenca(); }
+  }
+  botAgir(b) {
+    const a = b.alvo; if (!a) return;
+    if (a.tipo === "imp") { const p = a.est; if (p.estado === "ocioso") { p.estado = "imprimindo"; p.dono = b.bot.n; p.t0 = performance.now(); p.dur = 15000 + Math.random() * 15000; p.prog = 0; p.falhaEm = Math.random() < 0.1 ? 0.5 : 2; a.visual(); b.acao = "imprimindo na " + a.nome.slice(-3); } else b.acao = "esperando a " + a.nome.slice(-3); return; }
+    b.acao = { mega: "entregando", bancada: "montando", fatia: "fatiando", almox: "no almoxarifado", cafe: "no café", loja: "na lojinha", obg: "no mural", proto: "prototipando", enferm: "na enfermaria" }[a.tipo] || "por aqui";
+    if (a.tipo === "mega" && Math.random() < 0.6) { S.boss = Math.max(0, S.boss - 25); feed(`${b.bot.n} entregou um SKU`, "ok"); hud(); }
+    if (a.tipo === "obg" && Math.random() < 0.5) { S.obg++; feed(`${b.bot.n} agradeceu você`, "ok"); }
+  }
+  animar(sp, t) { const f = sp.andando ? (Math.floor(t / 160) % 2 ? "_b" : "_a") : "_a"; sp.setTexture(sp.k + f); if (sp.dirx) sp.setFlipX(sp.dirx < 0); if (sp.k === "p") sp.setTint(this.hex(S.cor)); sp.y += 0; }
+  mini() {
+    const c = this.minimapa, sx = 192 / W, sy = 128 / H; if (!this.mmBase) { const cv = document.createElement("canvas"); cv.width = 192; cv.height = 128; const x = cv.getContext("2d"); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const t = grade[gi(i, j)]; x.fillStyle = t === T.MURO ? "#2f3850" : t === T.GRAMA ? "#244b2c" : t === T.PATIO ? "#6a5a3f" : "#5a6478"; x.fillRect(i * sx, j * sy, sx + 0.5, sy + 0.5); } this.mmBase = cv; }
+    c.drawImage(this.mmBase, 0, 0); for (const s of ST) { c.fillStyle = s.tipo === "imp" ? (s.est.estado === "erro" ? "#ff6b5b" : s.est.estado === "imprimindo" ? "#4fd18b" : s.est.estado === "pronto" ? "#5bb8ff" : "#8a93a6") : "#ffb020"; c.fillRect(s.x * sx, s.y * sy, Math.max(2, s.w * sx), Math.max(2, s.h * sy)); }
+    for (const b of this.bots) { c.fillStyle = b.bot.cor; c.fillRect(b.x / TS * sx - 1, b.y / TS * sy - 1, 3, 3); } c.fillStyle = "#fff"; c.fillRect(this.eu.x / TS * sx - 2, this.eu.y / TS * sy - 2, 5, 5);
+  }
+  presenca() { const el = $("#pres"); const h = `<h4>No lab agora</h4><ul><li><span class="dot" style="background:var(--accent)"></span><b>${esc(S.nome)}</b> <span class="at">você</span></li>${this.bots.map((b) => `<li><span class="dot" style="background:${b.bot.cor}"></span><b style="font-weight:600">${b.bot.n}</b> <span class="at">${esc(b.acao || "chegando")}</span></li>`).join("")}</ul>`; if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } }
+}
+
+/* ======================================================================= entrada e arranque */
+function iniciarJoystick() {
+  const j = $("#joy"), k = $("i", j); let ativo = false; window.__joy = { x: 0, y: 0 };
+  const mv = (ev) => { const r = j.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = ev.clientX - cx, dy = ev.clientY - cy; const m = r.width / 2 - 10, l = Math.hypot(dx, dy); if (l > m) { dx = dx / l * m; dy = dy / l * m; } k.style.transform = `translate(${dx}px,${dy}px)`; window.__joy = { x: dx / m, y: dy / m }; };
+  j.addEventListener("pointerdown", (ev) => { ativo = true; j.setPointerCapture(ev.pointerId); mv(ev); ev.preventDefault(); });
+  j.addEventListener("pointermove", (ev) => { if (ativo) mv(ev); });
+  const fim = () => { ativo = false; k.style.transform = ""; window.__joy = { x: 0, y: 0 }; };
+  j.addEventListener("pointerup", fim); j.addEventListener("pointercancel", fim);
+}
+function iniciar() {
+  carregar(); if (matchMedia("(pointer: coarse)").matches || "ontouchstart" in window) document.body.classList.add("touch");
+  hud(); relogio(); setInterval(relogio, 20000); iniciarJoystick();
+  // reposição lenta do estoque do almoxarifado
+  setInterval(() => { for (const [id, max] of [["rolo_pla", 6], ["rolo_tpu", 3], ["parafuso", 12], ["led", 5], ["ima", 4]]) if (S.stock[id] < max) S.stock[id]++; if (aberto && aberto.titulo === "Almoxarifado") redesenhar(); }, 45000);
+  $$("[data-p]").forEach((b) => b.onclick = () => pv(b.dataset.p)); $("#cxf").onclick = fechar; $("#modal").addEventListener("pointerdown", (e) => { if (e.target.id === "modal") fechar(); });
+  window.addEventListener("keydown", (e) => { if (!window.__ativo) return; if (e.target.tagName === "INPUT") return; const k = e.key.toLowerCase(); if (k === "escape") fechar(); else if (!aberto) { const m = { i: "inv", m: "mis", k: "skl", l: "led", c: "con", h: "aju" }[k]; if (m) pv(m); } else if (k === "escape") fechar(); });
+  $("#nome").value = S.nome !== "Você" ? S.nome : "";
+  $("#go").onclick = () => { const n = $("#nome").value.trim(); S.nome = n || "Você"; salvar(); hud(); $("#start").hidden = true; window.__ativo = true; if (window.__cena) window.__cena.eu.rot.setText(S.nome); };
+  new Phaser.Game({ type: Phaser.AUTO, parent: "game", pixelArt: true, backgroundColor: "#0e1117", scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" }, scene: [Lab], input: { activePointers: 2 } });
+}
+window.__lq = { get S() { return S; }, ST, IMPRESSORAS, interagir };
+iniciar();
+if (window.claude && window.claude.hot) { /* estado volta do salvamento local */ }
+})();
+</script>
+
+</body></html>

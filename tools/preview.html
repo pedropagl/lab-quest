@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>sprites</title>
+<body style="background:#2a3142;color:#fff;font:11px sans-serif;margin:8px">
+<div id="o"></div>
+<script src="../lab-assets.js"></script>
+<script src="../lab-sprites.js"></script>
+<script>
+(async () => {
+  await LQSprites.init(window.LQ_ASSETS);
+  const o = document.getElementById("o");
+  const looks = JSON.parse(decodeURIComponent((location.hash || "#[{}]").slice(1)));
+  const S = 6;
+  for (const look of looks) {
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:4px;margin-bottom:6px";
+    for (const d of ["d", "u", "l", "r"]) {
+      const c = LQSprites.frameCanvas(look, "idle", d, 0); const z = document.createElement("canvas"); z.width = 32 * S; z.height = 32 * S;
+      const x = z.getContext("2d"); x.imageSmoothingEnabled = false; x.fillStyle = "#566"; x.fillRect(0, 0, z.width, z.height); x.drawImage(c, 0, 0, 32 * S, 32 * S); row.appendChild(z);
+    }
+    o.appendChild(row);
+  }
+})();
+</script>
